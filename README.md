@@ -7,11 +7,18 @@ Running tests locally
 The project expects Java 26 preview features for the Foreign Function & Memory API. To run tests locally you should:
 
 1. Install a suitable JDK (JDK 26 preview) and Gradle (or generate the Gradle wrapper locally).
-2. (Optional) Generate the Gradle wrapper locally so CI and other contributors can run `./gradlew`:
+2. Run the helper script to run tests locally. It will prefer `./gradlew`, fall back to `gradle`, and try common installers (SDKMAN/Homebrew) if needed:
+
+```bash
+./scripts/run-tests-local.sh
+```
+
+If you prefer to add the Gradle wrapper to the repo yourself (recommended for consistent builds), run:
 
 ```bash
 gradle wrapper
-./gradlew test
+git add gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
+git commit -m "Add Gradle wrapper"
 ```
 
 CI
