@@ -1,2 +1,3 @@
 rootProject.name = 'javajax'
 include 'core'
+include 'native-interop'

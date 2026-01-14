@@ -1,0 +1,31 @@
+plugins {
+    id 'java-library'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(26)
+    }
+}
+
+dependencies {
+    // Core module (for NativeNDArray)
+    implementation project(':core')
+    
+    // Testing
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.0'
+}
+
+tasks.compileJava {
+    options.compilerArgs += ['--enable-preview']
+}
+
+tasks.compileTestJava {
+    options.compilerArgs += ['--enable-preview']
+}
+
+test {
+    useJUnitPlatform()
+    jvmArgs += ['--enable-preview']
+}

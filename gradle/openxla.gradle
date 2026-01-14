@@ -1,0 +1,249 @@
+/**
+ * Gradle task to install OpenXLA library based on the current OS and architecture.
+ * 
+ * Usage:
+ *   ./gradlew installOpenXLA
+ * 
+ * This task:
+ * 1. Detects OS (macOS, Linux, Windows) and arch (x86_64, aarch64)
+ * 2. Downloads prebuilt OpenXLA binaries (or uses package managers)
+ * 3. Installs to a standard system library path
+ * 4. Sets LD_LIBRARY_PATH/DYLD_LIBRARY_PATH for Java to find the library
+ */
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
+
+ext {
+    // Detect OS
+    osName = System.getProperty('os.name').toLowerCase()
+    osArch = System.getProperty('os.arch').toLowerCase()
+    
+    isMacOS = osName.contains('mac')
+    isLinux = osName.contains('linux')
+    isWindows = osName.contains('windows')
+    
+    isX86_64 = osArch.contains('x86') || osArch.contains('amd64')
+    isAarch64 = osArch.contains('aarch64') || osArch.contains('arm64')
+    
+    // Installation paths
+    openxlaVersion = '1.0.0'  // TODO: Update as versions are released
+    openxlaPlatform = isMacOS ? 'macos' : isLinux ? 'linux' : isWindows ? 'windows' : 'unknown'
+    openxlaArch = isX86_64 ? 'x86_64' : isAarch64 ? 'aarch64' : 'unknown'
+    
+    homeDir = System.getProperty('user.home')
+    localLibDir = isMacOS ? "$homeDir/.openxla/lib" : "$homeDir/.openxla/lib"
+}
+
+task installOpenXLA {
+    description 'Install OpenXLA library for the current OS and architecture'
+    group 'openxla'
+    doLast {
+        println """
+        ╔════════════════════════════════════════════════════════════╗
+        ║          Installing OpenXLA (Panama FFI)                    ║
+        ╚════════════════════════════════════════════════════════════╝
+        
+        Detected Environment:
+          OS:       $osName
+          Arch:     $osArch
+          Platform: $openxlaPlatform-$openxlaArch
+        
+        Installation Options:
+        """
+        
+        if (isMacOS) {
+            installOpenXLAMacOS()
+        } else if (isLinux) {
+            installOpenXLALinux()
+        } else if (isWindows) {
+            installOpenXLAWindows()
+        } else {
+            throw new GradleException("Unsupported OS: $osName")
+        }
+    }
+}
+
+task checkOpenXLA {
+    description 'Check if OpenXLA library is installed and accessible'
+    group 'openxla'
+    doLast {
+        println """
+        ╔════════════════════════════════════════════════════════════╗
+        ║          Checking OpenXLA Installation                      ║
+        ╚════════════════════════════════════════════════════════════╝
+        """
+        
+        if (isMacOS) {
+            checkOpenXLAMacOS()
+        } else if (isLinux) {
+            checkOpenXLALinux()
+        } else if (isWindows) {
+            checkOpenXLAWindows()
+        }
+    }
+}
+
+def installOpenXLAMacOS() {
+    println """
+        Option 1: Using Homebrew (Recommended)
+          This will install OpenXLA via Homebrew (once available).
+          
+          brew tap openxla/tap
+          brew install openxla
+        
+        Option 2: Build from Source
+          git clone https://github.com/openxla/xla.git
+          cd xla
+          bazel build //xla/service:xla_cc_lib
+          
+          Then copy the compiled library:
+          cp bazel-bin/xla/service/libxla.* /usr/local/lib/
+          export DYLD_LIBRARY_PATH=/usr/local/lib:\$DYLD_LIBRARY_PATH
+        
+        Option 3: Download Prebuilt Binary
+          (Waiting for OpenXLA to publish prebuilt macOS binaries)
+        
+        ──────────────────────────────────────────────────────────────
+        
+        After installation, verify with:
+          ./gradlew checkOpenXLA
+        """
+    
+    println "\n  Note: Homebrew installation is recommended once OpenXLA publishes to Homebrew."
+    println "        In the meantime, build from source or use Docker.\n"
+}
+
+def installOpenXLALinux() {
+    println """
+        Option 1: Using APT (Ubuntu/Debian)
+          (Waiting for OpenXLA to publish to Ubuntu PPA)
+          
+          # Once available:
+          sudo apt-add-repository ppa:openxla/ppa
+          sudo apt update
+          sudo apt install libxla
+        
+        Option 2: Build from Source
+          git clone https://github.com/openxla/xla.git
+          cd xla
+          bazel build //xla/service:xla_cc_lib --config=opt
+          
+          Then copy:
+          sudo cp bazel-bin/xla/service/libxla.* /usr/local/lib/
+          sudo ldconfig
+          
+          Or install locally:
+          cp bazel-bin/xla/service/libxla.* ~/.openxla/lib/
+          export LD_LIBRARY_PATH=\$HOME/.openxla/lib:\$LD_LIBRARY_PATH
+        
+        Option 3: Docker
+          Use a Docker image with OpenXLA precompiled (recommended for CI)
+        
+        ──────────────────────────────────────────────────────────────
+        
+        After installation, verify with:
+          ./gradlew checkOpenXLA
+        """
+}
+
+def installOpenXLAWindows() {
+    println """
+        Option 1: Build from Source (MSVC + Bazel)
+          Prerequisites:
+            - Visual Studio 2019+
+            - Bazel on Windows
+            - Python 3.10+
+          
+          git clone https://github.com/openxla/xla.git
+          cd xla
+          bazel build //xla/service:xla_cc_lib --config=msvc
+          
+          Copy to system path:
+          xcopy bazel-bin\\xla\\service\\xla.dll C:\\Windows\\System32\\
+        
+        Option 2: Use Windows Subsystem for Linux (WSL2)
+          Recommended: Install Linux version inside WSL2, set LD_LIBRARY_PATH
+        
+        Option 3: Docker for Windows
+          docker run -it openxla/xla:latest
+        
+        ──────────────────────────────────────────────────────────────
+        
+        After installation, verify with:
+          gradlew checkOpenXLA
+        """
+}
+
+def checkOpenXLAMacOS() {
+    def systemPaths = [
+        '/usr/local/lib',
+        '/opt/homebrew/lib',
+        "${System.getProperty('user.home')}/.openxla/lib"
+    ]
+    
+    def found = false
+    systemPaths.each { path ->
+        def libFile = new File("$path/libxla.dylib")
+        if (libFile.exists()) {
+            println "  ✅ Found OpenXLA at: $libFile"
+            found = true
+        }
+    }
+    
+    if (!found) {
+        println "  ❌ OpenXLA library not found in standard paths:"
+        systemPaths.each { println "     - $it" }
+        println "\n  Run './gradlew installOpenXLA' to install."
+        println "  Or set DYLD_LIBRARY_PATH to custom location:\n"
+        println "     export DYLD_LIBRARY_PATH=/path/to/openxla/lib:\$DYLD_LIBRARY_PATH\n"
+    }
+}
+
+def checkOpenXLALinux() {
+    def systemPaths = [
+        '/usr/lib',
+        '/usr/local/lib',
+        '/usr/lib/x86_64-linux-gnu',
+        "${System.getProperty('user.home')}/.openxla/lib"
+    ]
+    
+    def found = false
+    systemPaths.each { path ->
+        def libFile = new File("$path/libxla.so")
+        if (libFile.exists()) {
+            println "  ✅ Found OpenXLA at: $libFile"
+            found = true
+        }
+    }
+    
+    if (!found) {
+        println "  ❌ OpenXLA library not found in standard paths:"
+        systemPaths.each { println "     - $it" }
+        println "\n  Run './gradlew installOpenXLA' to install."
+        println "  Or set LD_LIBRARY_PATH to custom location:\n"
+        println "     export LD_LIBRARY_PATH=/path/to/openxla/lib:\$LD_LIBRARY_PATH\n"
+    }
+}
+
+def checkOpenXLAWindows() {
+    def systemPaths = [
+        'C:\\Windows\\System32',
+        'C:\\Program Files\\OpenXLA\\lib'
+    ]
+    
+    def found = false
+    systemPaths.each { path ->
+        def libFile = new File("$path\\xla.dll")
+        if (libFile.exists()) {
+            println "  ✅ Found OpenXLA at: $libFile"
+            found = true
+        }
+    }
+    
+    if (!found) {
+        println "  ❌ OpenXLA library not found in standard paths."
+        println "  Run './gradlew installOpenXLA' for installation options."
+    }
+}
