@@ -3,8 +3,7 @@ package org.javajax.core;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.MemorySession;
+// Using Arena-backed NativeNDArray; tests allocate via NativeNDArray.allocate()
 
 public class NativeNDArrayTest {
 

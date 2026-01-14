@@ -1,9 +1,10 @@
 package org.javajax.core;
 
 import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.lang.foreign.MemorySegment;
-import java.lang.foreign.MemorySession;
+import java.lang.foreign.Arena;
 import java.lang.foreign.ValueLayout;
 
 /**
@@ -13,9 +14,11 @@ import java.lang.foreign.ValueLayout;
  * shared with native code (Panama / jextract) without allocating on the JVM heap.
  */
 public final class NativeNDArray implements AutoCloseable {
-    private final int[] shape;
+    // shape metadata stored off-heap to avoid heap allocations for metadata
+    private final MemorySegment shapeSegment;
+    private final int shapeLength;
     private final long length;
-    private final MemorySession session;
+    private final Arena session;
     private final MemorySegment segment;
     private final Device device;
 
@@ -23,8 +26,9 @@ public final class NativeNDArray implements AutoCloseable {
         CPU, GPU
     }
 
-    private NativeNDArray(int[] shape, MemorySession session, MemorySegment segment, Device device) {
-        this.shape = shape;
+    private NativeNDArray(int[] shape, MemorySegment shapeSegment, Arena session, MemorySegment segment, Device device) {
+        this.shapeLength = shape.length;
+        this.shapeSegment = shapeSegment;
         this.length = Arrays.stream(shape).asLongStream().reduce(1L, (a,b)->a*b);
         this.session = session;
         this.segment = segment;
@@ -34,16 +38,28 @@ public final class NativeNDArray implements AutoCloseable {
     public static NativeNDArray allocate(int[] shape) {
         long len = Arrays.stream(shape).asLongStream().reduce(1L, (a,b)->a*b);
         long bytes = len * Float.BYTES;
-        MemorySession session = MemorySession.openConfined();
-        MemorySegment seg = MemorySegment.allocateNative(bytes, session);
-        return new NativeNDArray(shape.clone(), session, seg, Device.CPU);
+    Arena session = Arena.ofConfined();
+    MemorySegment seg = session.allocate(bytes);
+    MemorySegment shapeSeg = session.allocate((long)shape.length * Integer.BYTES);
+        IntBuffer ib = shapeSeg.asByteBuffer().asIntBuffer();
+        ib.put(shape);
+        return new NativeNDArray(shape.clone(), shapeSeg, session, seg, Device.CPU);
     }
 
-    public static NativeNDArray wrap(int[] shape, MemorySegment segment, MemorySession session) {
-        return new NativeNDArray(shape.clone(), session, segment, Device.CPU);
+    public static NativeNDArray wrap(int[] shape, MemorySegment segment, Arena session) {
+        MemorySegment shapeSeg = session.allocate((long)shape.length * Integer.BYTES);
+        IntBuffer ib = shapeSeg.asByteBuffer().asIntBuffer();
+        ib.put(shape);
+        return new NativeNDArray(shape.clone(), shapeSeg, session, segment, Device.CPU);
     }
 
-    public int[] shape() { return shape.clone(); }
+    public int[] shape() {
+        int[] out = new int[shapeLength];
+        IntBuffer ib = shapeSegment.asByteBuffer().asIntBuffer();
+        ib.position(0);
+        ib.get(out);
+        return out;
+    }
 
     public long length() { return length; }
 
